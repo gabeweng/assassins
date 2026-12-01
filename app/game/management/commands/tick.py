@@ -1,4 +1,4 @@
-"""Periodic job, started every minute by EventBridge Scheduler (or looped in Compose).
+"""Periodic job, run as `tick --loop 60` (an ECS service on AWS, a Compose service locally).
 
 Idempotent, and guarded by a Postgres advisory lock so overlapping runs skip.
 """

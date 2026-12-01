@@ -31,11 +31,10 @@ Seeded host login: `host` / `host-password` (local only).
 ```bash
 export AWS_PROFILE=cis1912
 terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply   # once: state bucket
-terraform -chdir=infra init && terraform -chdir=infra apply                       # infrastructure
-scripts/deploy.sh                                                                 # build, push, migrate, roll out
+terraform -chdir=infra init && terraform -chdir=infra apply                       # build, push, deploy
 ```
 
-Pushing to `main` does the same automatically once CI passes (`.github/workflows/deploy.yml`).
+`terraform apply` is the whole deploy. It builds the image (Docker must be running), pushes it to ECR, and rolls out ECS when the code changed. Migrations run when the web container starts. Run the same `apply` again to ship new code.
 
 ## Tear down
 
@@ -57,6 +56,4 @@ done
 ```
 app/        Django project (game logic in app/game/services.py)
 infra/      Terraform for AWS (infra/bootstrap creates the state bucket)
-scripts/    deploy.sh
-.github/    CI and deploy workflows
 ```

@@ -1,6 +1,6 @@
-# One image, three roles: web (service behind the ALB), tick (always-on service looping every
-# 60 s), migrate (one-off task). Tick was meant to be an EventBridge-scheduled task, but the
-# class account denies scheduler:* and events:TagResource, so it runs as a service instead.
+# One image, two services: web (behind the ALB; runs migrations, then gunicorn) and tick
+# (loops every 60 s). Tick was meant to be an EventBridge-scheduled task, but the class
+# account denies scheduler:* and events:TagResource, so it runs as a service instead.
 
 resource "aws_ecs_cluster" "main" {
   name = var.name
@@ -11,7 +11,7 @@ resource "aws_ecs_cluster" "main" {
 }
 
 resource "aws_cloudwatch_log_group" "role" {
-  for_each          = toset(["web", "tick", "migrate"])
+  for_each          = toset(["web", "tick"])
   name              = "/${var.name}/${each.key}"
   retention_in_days = 14
 }
@@ -74,9 +74,8 @@ locals {
   ]
   app_env_files = [{ type = "s3", value = "${aws_s3_bucket.config.arn}/${aws_s3_object.app_env.key}" }]
   roles = {
-    web     = { command = null, port = true }
-    tick    = { command = ["python", "manage.py", "tick", "--loop", "60"], port = false }
-    migrate = { command = ["python", "manage.py", "migrate", "--noinput"], port = false }
+    web  = { command = null, port = true }
+    tick = { command = ["python", "manage.py", "tick", "--loop", "60"], port = false }
   }
 }
 
@@ -143,13 +142,6 @@ resource "aws_ecs_service" "web" {
     container_port   = 8000
   }
 
-  # scripts/deploy.sh registers a new revision per deploy (image = git SHA) and points the
-  # service at it. Without this, the next `terraform apply` would roll back to Terraform's
-  # own revision.
-  lifecycle {
-    ignore_changes = [task_definition]
-  }
-
   depends_on = [aws_lb_listener.http]
 }
 
@@ -168,9 +160,5 @@ resource "aws_ecs_service" "tick" {
     subnets          = aws_subnet.public[*].id
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = true
-  }
-
-  lifecycle {
-    ignore_changes = [task_definition] # see the web service
   }
 }

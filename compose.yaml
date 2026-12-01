@@ -24,23 +24,20 @@ services:
       interval: 2s
       retries: 20
 
-  migrate:
-    <<: *app
-    command: ["python", "manage.py", "migrate", "--noinput"]
-
-  web:
+  web: # runs migrations, then gunicorn (the image's default command)
     <<: *app
     ports: ["8000:8000"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 3s
+      retries: 20
 
   tick:
     <<: *app
     command: ["python", "manage.py", "tick", "--loop", "60"]
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      web: # healthy = migrations done
+        condition: service_healthy
 
 volumes:
   pgdata:

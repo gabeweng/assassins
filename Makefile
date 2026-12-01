@@ -1,6 +1,6 @@
 export AWS_PROFILE ?= cis1912
 
-.PHONY: up down seed test lint infra deploy destroy
+.PHONY: up down seed test lint deploy destroy
 
 up:            ## Local stack: web on :8000, tick loop, Postgres
 	docker compose up -d --build
@@ -18,11 +18,8 @@ lint:
 	cd app && uv run ruff check . && uv run ruff format --check .
 	terraform -chdir=infra fmt -check -recursive
 
-infra:         ## Create/update AWS resources
+deploy:        ## Build + push the image and create/update all AWS resources
 	terraform -chdir=infra apply
-
-deploy:        ## Build, push, migrate, roll out
-	scripts/deploy.sh
 
 destroy:       ## Tear down AWS (see README: IAM roles need a manual delete)
 	terraform -chdir=infra destroy
