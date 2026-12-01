@@ -1,0 +1,46 @@
+# Local stack: same image as prod, Postgres instead of RDS, tick as a loop.
+x-app: &app
+  build: .
+  image: assassins:local
+  environment:
+    DATABASE_URL: postgres://assassins:assassins@db:5432/assassins
+    DJANGO_SECRET_KEY: dev-insecure-key
+    DJANGO_DEBUG: "1"
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: assassins
+      POSTGRES_PASSWORD: assassins
+      POSTGRES_DB: assassins
+    ports: ["5432:5432"] # so `make test` can reach it from the host
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "assassins"]
+      interval: 2s
+      retries: 20
+
+  migrate:
+    <<: *app
+    command: ["python", "manage.py", "migrate", "--noinput"]
+
+  web:
+    <<: *app
+    ports: ["8000:8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  tick:
+    <<: *app
+    command: ["python", "manage.py", "tick", "--loop", "60"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

@@ -1,0 +1,35 @@
+name: Deploy
+
+# Runs after CI passes on main. Credentials: an OIDC role (vars.AWS_DEPLOY_ROLE, needs an
+# account-level GitHub OIDC provider) or, failing that, access keys in repo secrets.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy-prod
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: us-east-1
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-access-key-id: ${{ vars.AWS_DEPLOY_ROLE == '' && secrets.AWS_ACCESS_KEY_ID || '' }}
+          aws-secret-access-key: ${{ vars.AWS_DEPLOY_ROLE == '' && secrets.AWS_SECRET_ACCESS_KEY || '' }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false # deploy.sh reads `terraform output -raw`
+      - run: terraform -chdir=infra init -input=false
+      - run: scripts/deploy.sh
