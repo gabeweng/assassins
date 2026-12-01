@@ -42,7 +42,7 @@ resource "aws_iam_role_policy" "github_deploy" {
         Resource  = "*"
         Condition = { ArnLike = { "ecs:cluster" = aws_ecs_cluster.main.arn } }
       },
-      { Effect = "Allow", Action = ["ecs:DescribeTasks"], Resource = "*" },
+      { Effect = "Allow", Action = ["ecs:DescribeTasks", "ecs:DescribeTaskDefinition", "ecs:RegisterTaskDefinition"], Resource = "*" },
       { Effect = "Allow", Action = ["iam:PassRole"], Resource = [aws_iam_role.execution.arn, aws_iam_role.task.arn] },
     ]
   })

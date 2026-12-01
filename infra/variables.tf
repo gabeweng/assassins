@@ -15,7 +15,7 @@ variable "aws_profile" {
 }
 
 variable "image_tag" {
-  description = "Image tag the task definitions run. Deploys push this tag and force a new deployment."
+  description = "Image tag for the task definitions Terraform itself registers (first apply only). Deploys register their own revisions pinned to the git SHA."
   type        = string
   default     = "latest"
 }

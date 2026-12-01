@@ -143,6 +143,13 @@ resource "aws_ecs_service" "web" {
     container_port   = 8000
   }
 
+  # scripts/deploy.sh registers a new revision per deploy (image = git SHA) and points the
+  # service at it. Without this, the next `terraform apply` would roll back to Terraform's
+  # own revision.
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
+
   depends_on = [aws_lb_listener.http]
 }
 
@@ -161,5 +168,9 @@ resource "aws_ecs_service" "tick" {
     subnets          = aws_subnet.public[*].id
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = true
+  }
+
+  lifecycle {
+    ignore_changes = [task_definition] # see the web service
   }
 }

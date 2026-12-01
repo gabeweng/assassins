@@ -10,8 +10,9 @@ output "cluster" {
   value = aws_ecs_cluster.main.name
 }
 
-output "migrate_task_definition" {
-  value = aws_ecs_task_definition.role["migrate"].arn
+output "task_family_prefix" {
+  description = "Task definition families are <prefix>web, <prefix>tick, <prefix>migrate."
+  value       = "${var.name}-"
 }
 
 output "subnets" {
