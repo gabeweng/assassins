@@ -6,7 +6,7 @@ resource "aws_ecs_cluster" "main" {
   name = var.name
   setting {
     name  = "containerInsights"
-    value = "disabled" # costs extra; our own metrics cover what we need
+    value = "disabled" # costs extra; logs are enough for the MVP
   }
 }
 
