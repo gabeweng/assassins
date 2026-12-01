@@ -1,0 +1,20 @@
+{% extends "game/base.html" %}
+{% block title %}Set a PIN · {{ game.name }}{% endblock %}
+{% block content %}
+<article style="max-width: 28rem; margin: 3rem auto;">
+  <h1>{% if player.has_pin %}Change your PIN{% else %}Set a PIN{% endif %}</h1>
+  {% if not player.has_pin %}
+    <p>Your name is on the public standings, so <strong>without a PIN anyone can log in as you</strong>, see your target, and confirm a fake kill on you.</p>
+  {% endif %}
+  <form method="post">{% csrf_token %}
+    <label>New PIN (4–8 digits)
+      <input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password" required autofocus>
+    </label>
+    <label>Repeat PIN
+      <input name="pin_again" type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password" required>
+    </label>
+    <button>Save PIN</button>
+  </form>
+  <a href="{% url 'player_home' game.pk %}">{% if player.has_pin %}Cancel{% else %}Skip for now{% endif %}</a>
+</article>
+{% endblock %}

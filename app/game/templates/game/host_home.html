@@ -1,0 +1,16 @@
+{% extends "game/base.html" %}
+{% block content %}
+<nav>
+  <ul><li><strong>Assassins host</strong></li></ul>
+  <ul><li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="secondary outline">Log out</button></form></li></ul>
+</nav>
+<h1>Your games</h1>
+<ul>
+  {% for g in games %}<li><a href="{% url 'host_game' g.pk %}">{{ g.name }}</a> · {{ g.status }}</li>
+  {% empty %}<li>No games yet.</li>{% endfor %}
+</ul>
+<form method="post" role="group">{% csrf_token %}
+  <input name="name" placeholder="New game name" required>
+  <button>Create game</button>
+</form>
+{% endblock %}

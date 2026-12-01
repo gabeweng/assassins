@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Assassins{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <style>
+    .alive { color: var(--pico-ins-color); }
+    .pending { color: #d39e00; }
+    .dead, .removed { color: var(--pico-muted-color); }
+    .flag { font-size: .75rem; padding: .1rem .4rem; border-radius: .3rem; background: #d39e0033; margin-right: .2rem; }
+    pre.links { white-space: pre-wrap; user-select: all; margin: 0; }
+    td form, td button { margin: 0; }
+    td button { padding: .2rem .6rem; font-size: .85rem; }
+    .row-actions { display: flex; gap: .3rem; }
+  </style>
+</head>
+<body>
+<main class="container">
+  {% for m in messages %}
+    <article class="{{ m.tags }}"><pre class="links">{{ m.message }}</pre></article>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

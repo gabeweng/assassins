@@ -1,0 +1,11 @@
+{% extends "game/base.html" %}
+{% block title %}{{ game.name }}: who's alive{% endblock %}
+{% block content %}
+<hgroup>
+  <h1>{{ game.name }}</h1>
+  <p>Live standings, updated every 10 seconds · <a href="{% url 'player_login' game.pk %}">player login</a></p>
+</hgroup>
+<div hx-get="{% url 'alive_list_partial' game.pk %}" hx-trigger="every 10s" hx-swap="innerHTML">
+  {% include "game/_alive_table.html" %}
+</div>
+{% endblock %}

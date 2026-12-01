@@ -1,0 +1,22 @@
+{% load tz %}
+{% if game.status == "finished" and game.winner %}
+  <article><strong>{{ game.winner }} wins!</strong></article>
+{% elif game.status == "setup" %}
+  <p><em>The game hasn't started yet.</em></p>
+{% endif %}
+<p><span class="alive">{{ counts.alive }} alive</span> · <span class="pending">{{ counts.pending }} pending</span> · <span class="dead">{{ counts.dead }} dead</span></p>
+<table>
+  <thead><tr><th>Player</th><th>Status</th><th>Died</th><th>Killed by</th></tr></thead>
+  <tbody>
+  {% timezone game.timezone %}
+  {% for p in players %}{% if p.status != "removed" %}
+    <tr class="{{ p.status }}">
+      <td>{{ p.display_name }}</td>
+      <td>{{ p.status }}</td>
+      <td>{% if p.died_at %}{{ p.died_at|date:"D M j, g:i A" }}{% endif %}</td>
+      <td>{{ p.killed_by|default_if_none:"" }}</td>
+    </tr>
+  {% endif %}{% endfor %}
+  {% endtimezone %}
+  </tbody>
+</table>

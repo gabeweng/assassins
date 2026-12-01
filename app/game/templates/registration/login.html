@@ -1,0 +1,11 @@
+{% extends "game/base.html" %}
+{% block content %}
+<article style="max-width: 28rem; margin: 4rem auto;">
+  <h1>Host login</h1>
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button>Log in</button>
+  </form>
+  <small>Players: use the link your host sent you.</small>
+</article>
+{% endblock %}
