@@ -1,22 +1,56 @@
 {% load tz %}
-{% if game.status == "finished" and game.winner %}
-  <article><strong>{{ game.winner }} wins!</strong></article>
-{% elif game.status == "setup" %}
-  <p><em>The game hasn't started yet.</em></p>
-{% endif %}
-<p><span class="alive">{{ counts.alive }} alive</span> · <span class="pending">{{ counts.pending }} pending</span> · <span class="dead">{{ counts.dead }} dead</span></p>
-<table>
-  <thead><tr><th>Player</th><th>Status</th><th>Died</th><th>Killed by</th></tr></thead>
-  <tbody>
-  {% timezone game.timezone %}
-  {% for p in players %}{% if p.status != "removed" %}
-    <tr class="{{ p.status }}">
-      <td>{{ p.display_name }}</td>
-      <td>{{ p.status }}</td>
-      <td>{% if p.died_at %}{{ p.died_at|date:"D M j, g:i A" }}{% endif %}</td>
-      <td>{{ p.killed_by|default_if_none:"" }}</td>
-    </tr>
-  {% endif %}{% endfor %}
-  {% endtimezone %}
-  </tbody>
-</table>
+{% timezone game.timezone %}
+<div class="stack">
+  {% include "game/_round_banner.html" %}
+
+  <div class="stats">
+    <div class="stat"><b>{{ counts.alive }}</b><span>alive</span></div>
+    {% if counts.pending %}<div class="stat"><b>{{ counts.pending }}</b><span>pending</span></div>{% endif %}
+    <div class="stat"><b>{{ counts.dead }}</b><span>out</span></div>
+    {% if round %}<div class="stat"><b>{{ round.number }}</b><span>round</span></div>{% endif %}
+  </div>
+
+  <div class="cols">
+    <section class="card">
+      <div class="card-title">Leaderboard</div>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Player</th><th>Status</th><th class="num">Kills</th><th>Out</th></tr></thead>
+        <tbody>
+        {% for p in players %}
+          <tr class="{{ p.status }}">
+            <td class="rank">{% if p.status == "alive" or p.status == "pending" %}{{ forloop.counter }}{% endif %}</td>
+            <td class="pname">{{ p.display_name }}{% if game.winner_id == p.pk %} <span class="badge winner">winner</span>{% endif %}</td>
+            <td><span class="badge {{ p.status }}">{% if p.status == "dead" %}out{% else %}{{ p.status }}{% endif %}</span></td>
+            <td class="num">{{ p.kills }}</td>
+            <td><small>
+              {% if p.out_reason == "killed" %}by {{ p.killed_by }}{% if p.out_round %} · R{{ p.out_round.number }}{% endif %}
+              {% elif p.out_reason == "purged" %}missed quota{% if p.out_round %} · R{{ p.out_round.number }}{% endif %}
+              {% elif p.status == "dead" and p.killed_by %}by {{ p.killed_by }}{% endif %}
+            </small></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="empty">No players yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Kill feed</div>
+      {% if feed %}
+      <ul class="feed">
+        {% for e in feed %}
+          <li>
+            {% if e.killer %}<strong>{{ e.killer }}</strong><span class="x">✕</span>{{ e.victim }}
+            {% else %}<strong>{{ e.victim }}</strong> <span class="muted">missed the kill quota</span>{% endif %}
+            <span class="meta">{% if e.round %}Round {{ e.round.number }} · {% endif %}{{ e.when|date:"D g:i A" }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty">No eliminations yet.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endtimezone %}

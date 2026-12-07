@@ -7,7 +7,8 @@ from django.db.models.functions import Lower
 class Game(models.Model):
     class Status(models.TextChoices):
         SETUP = "setup"
-        ACTIVE = "active"
+        ACTIVE = "active"  # a round is running
+        INTERMISSION = "intermission"  # between rounds: no targets, no kills
         FINISHED = "finished"
 
     name = models.CharField(max_length=200)
@@ -15,6 +16,11 @@ class Game(models.Model):
     timezone = models.CharField(max_length=64, default="America/New_York")
     confirm_timeout_min = models.PositiveIntegerField(default=30)
     report_deadline_min = models.PositiveIntegerField(default=10)
+    round_length_hours = models.PositiveIntegerField(default=24)
+    # At the end of each round, alive players with fewer confirmed kills than this in that
+    # round are eliminated. 0 turns the rule off.
+    kill_quota = models.PositiveSmallIntegerField(default=1)
+    rules = models.TextField(blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.SETUP)
     winner = models.ForeignKey(
         "Player", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -24,6 +30,25 @@ class Game(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def current_round(self) -> "Round | None":
+        return self.rounds.order_by("-number").first()
+
+
+class Round(models.Model):
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="rounds")
+    number = models.PositiveIntegerField()
+    started_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["game", "number"]
+        constraints = [models.UniqueConstraint(fields=["game", "number"], name="uniq_round_number")]
+
+    def __str__(self):
+        return f"Round {self.number}"
+
 
 class Player(models.Model):
     class Status(models.TextChoices):
@@ -31,6 +56,10 @@ class Player(models.Model):
         PENDING = "pending"
         DEAD = "dead"
         REMOVED = "removed"
+
+    class OutReason(models.TextChoices):
+        KILLED = "killed"
+        PURGED = "purged"  # missed the round's kill quota
 
     game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="players")
     display_name = models.CharField(max_length=100)
@@ -44,6 +73,10 @@ class Player(models.Model):
     died_at = models.DateTimeField(null=True, blank=True)
     killed_by = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    out_reason = models.CharField(max_length=16, choices=OutReason.choices, blank=True)
+    out_round = models.ForeignKey(
+        "Round", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
 
     class Meta:
@@ -109,6 +142,9 @@ class KillReport(models.Model):
         REVERSED = "reversed"
 
     game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="kills")
+    round = models.ForeignKey(
+        Round, null=True, blank=True, on_delete=models.SET_NULL, related_name="kills"
+    )
     killer = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="kills_made")
     victim = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="kills_suffered")
     occurred_at = models.DateTimeField()

@@ -4,26 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Assassins{% endblock %}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  {% include "game/_styles.html" %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-  <style>
-    .alive { color: var(--pico-ins-color); }
-    .pending { color: #d39e00; }
-    .dead, .removed { color: var(--pico-muted-color); }
-    .flag { font-size: .75rem; padding: .1rem .4rem; border-radius: .3rem; background: #d39e0033; margin-right: .2rem; }
-    pre.links { white-space: pre-wrap; user-select: all; margin: 0; }
-    td form, td button { margin: 0; }
-    td button { padding: .2rem .6rem; font-size: .85rem; }
-    .row-actions { display: flex; gap: .3rem; }
-  </style>
 </head>
-<body>
-<main class="container">
-  {% for m in messages %}
-    <article class="{{ m.tags }}"><pre class="links">{{ m.message }}</pre></article>
-  {% endfor %}
+<body class="{% block body_class %}{% endblock %}">
+<header class="topbar">
+  <div class="topbar-inner">
+    {% block brand %}<a class="brand" href="/">Assassins</a>{% endblock %}
+    <nav>{% block nav %}{% endblock %}</nav>
+  </div>
+</header>
+<main class="wrap">
+  {% if messages %}
+    <div class="messages">
+      {% for m in messages %}<div class="callout {{ m.tags }}">{{ m.message }}</div>{% endfor %}
+    </div>
+  {% endif %}
   {% block content %}{% endblock %}
 </main>
+<script>
+  // Live countdowns: <span data-countdown="ISO-8601">. Re-scans each second, so content
+  // swapped in by htmx is picked up too.
+  (function () {
+    function fmt(ms) {
+      if (ms <= 0) return "time's up";
+      var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+          m = Math.floor(s % 3600 / 60), sec = s % 60;
+      if (d) return d + "d " + h + "h";
+      if (h) return h + "h " + m + "m";
+      return m + "m " + String(sec).padStart(2, "0") + "s";
+    }
+    function tick() {
+      document.querySelectorAll("[data-countdown]").forEach(function (el) {
+        var ms = new Date(el.dataset.countdown) - Date.now();
+        el.textContent = fmt(ms);
+        var box = el.closest(".round");
+        if (box) box.classList.toggle("soon", ms > 0 && ms < 3600e3);
+      });
+    }
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>
 </body>
 </html>

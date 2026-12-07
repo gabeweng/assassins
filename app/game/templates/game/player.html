@@ -1,67 +1,152 @@
 {% extends "game/base.html" %}
 {% load tz %}
 {% block title %}{{ player }} · {{ game.name }}{% endblock %}
+{% block brand %}<a class="brand" href="{% url 'player_home' game.pk %}">{{ game.name }}</a>{% endblock %}
+{% block nav %}
+  <a href="{% url 'alive_list' game.pk %}">Standings</a>
+  <a href="{% url 'player_pin' game.pk %}">{% if player.has_pin %}Change PIN{% else %}Set PIN{% endif %}</a>
+  <form class="inline" method="post" action="{% url 'player_logout' game.pk %}">{% csrf_token %}<button class="quiet">Log out</button></form>
+{% endblock %}
 {% block content %}
 {% timezone game.timezone %}
-<hgroup>
-  <h1>{{ player }}</h1>
-  <p>{{ game.name }} · you are <strong class="{{ player.status }}">{{ player.status }}</strong> · <a href="{% url 'alive_list' game.pk %}">standings</a> · <a href="{% url 'player_pin' game.pk %}">{% if player.has_pin %}change PIN{% else %}set PIN{% endif %}</a></p>
-</hgroup>
-<form method="post" action="{% url 'player_logout' game.pk %}" style="position:absolute; top:1rem; right:1rem">{% csrf_token %}<button class="outline secondary" style="padding:.2rem .6rem">Log out</button></form>
+<div class="stack">
 
-{% if not player.has_pin %}
-  <article><strong>No PIN set.</strong> Anyone who knows your name can log in as you. <a href="{% url 'player_pin' game.pk %}">Set a PIN</a></article>
-{% endif %}
+  <div class="spread">
+    <h1 style="margin:0">{{ player }} <span class="badge {{ player.status }}">{% if player.status == "dead" %}out{% else %}{{ player.status }}{% endif %}</span></h1>
+    <span class="muted">{{ total_kills }} kill{{ total_kills|pluralize }} · {{ alive_count }} alive</span>
+  </div>
 
-{% for r in against_me %}
-  <article>
-    <header><strong>{{ r.killer }}</strong> reported killing you at {{ r.occurred_at|date:"D g:i A" }}{% if r.location_text %} ({{ r.location_text }}){% endif %}.</header>
-    {% if r.status == "pending" %}
-      <div class="grid">
-        <form method="post" action="{% url 'player_respond' game.pk r.pk 'confirm' %}">{% csrf_token %}<button>Confirm, I'm out</button></form>
-        <form method="post" action="{% url 'player_respond' game.pk r.pk 'dispute' %}">{% csrf_token %}<button class="secondary">Dispute</button></form>
-      </div>
-      <small>If you do nothing it is auto-confirmed {{ game.confirm_timeout_min }} minutes after it was reported.</small>
-    {% else %}
-      <p>Disputed. Waiting on the host.</p>
-    {% endif %}
-  </article>
-{% endfor %}
+  {% if not player.has_pin %}
+    <div class="callout warn"><strong>No PIN set.</strong> Anyone who knows your name can log in as you. <a href="{% url 'player_pin' game.pk %}">Set a PIN →</a></div>
+  {% endif %}
 
-{% if game.status == "setup" %}
-  <p>The game hasn't started yet. Check back once the host starts it.</p>
-{% elif game.status == "finished" %}
-  <p>The game is over. {% if game.winner %}<strong>{{ game.winner }}</strong> won.{% endif %}</p>
-{% elif player.status == "alive" %}
-  <article>
-    <h2>Your target: {% if target %}{{ target }}{% else %}<em>none right now</em>{% endif %}</h2>
-    <form method="post" action="{% url 'player_report' game.pk %}">{% csrf_token %}
+  {% include "game/_round_banner.html" %}
+
+  {% for r in against_me %}
+    <div class="card" style="border-color: var(--accent)">
+      <div class="card-title" style="color: var(--accent)">Kill reported on you</div>
+      <p><strong>{{ r.killer }}</strong> says they got you {{ r.occurred_at|date:"D g:i A" }}{% if r.location_text %} at {{ r.location_text }}{% endif %}.</p>
+      {% if r.status == "pending" %}
+        <div class="row">
+          <form class="inline" method="post" action="{% url 'player_respond' game.pk r.pk 'confirm' %}">{% csrf_token %}<button>Yes, I'm out</button></form>
+          <form class="inline" method="post" action="{% url 'player_respond' game.pk r.pk 'dispute' %}">{% csrf_token %}<button class="ghost">That didn't happen</button></form>
+        </div>
+        <p style="margin-top:.6rem"><small>Do nothing and it's confirmed automatically {{ game.confirm_timeout_min }} minutes after it was reported.</small></p>
+      {% else %}
+        <p class="muted" style="margin:0">You disputed this. The host will decide.</p>
+      {% endif %}
+    </div>
+  {% endfor %}
+
+  {% if game.status == "finished" %}
+    <div class="card target">
+      {% if game.winner_id == player.pk %}
+        <div class="label">Last one standing</div>
+        <div class="name">You won</div>
+        <p class="muted">{{ total_kills }} kill{{ total_kills|pluralize }}. Nicely done.</p>
+      {% else %}
+        <div class="label">Game over</div>
+        <div class="name" style="color: var(--text)">{{ game.winner|default:"No winner" }}</div>
+        <p class="muted">{% if game.winner %}took the game.{% endif %} You finished with {{ total_kills }} kill{{ total_kills|pluralize }}.</p>
+      {% endif %}
+    </div>
+
+  {% elif player.status == "dead" or player.status == "removed" %}
+    <div class="card target">
+      <div class="label">You're out</div>
+      <div class="name" style="color: var(--dead)">Eliminated</div>
+      <p class="muted">
+        {% if player.status == "removed" %}The host removed you from the game.
+        {% elif player.out_reason == "purged" %}You didn't get {{ game.kill_quota }} kill{{ game.kill_quota|pluralize }} in round {{ player.out_round.number }}.
+        {% elif player.killed_by %}{{ player.killed_by }} got you{% if player.out_round %} in round {{ player.out_round.number }}{% endif %}.{% endif %}
+        You finished with {{ total_kills }} kill{{ total_kills|pluralize }}.
+      </p>
+      <a class="btn ghost" href="{% url 'alive_list' game.pk %}">Follow the standings</a>
+    </div>
+
+  {% elif player.status == "pending" %}
+    <div class="callout warn">A kill on you is waiting to be confirmed. You can't report kills until it's settled.</div>
+
+  {% elif game.status == "setup" %}
+    <div class="card target">
+      <div class="label">You're in</div>
+      <div class="name" style="color: var(--text)">Hang tight</div>
+      <p class="muted">You'll get a target when the host starts the game.</p>
+    </div>
+
+  {% elif game.status == "intermission" %}
+    <div class="card target">
+      <div class="label">Round {{ round.number }} survived</div>
+      <div class="name" style="color: var(--ok)">Safe for now</div>
+      <p class="muted">You'll get a new target when round {{ round.number|add:1 }} starts.</p>
+    </div>
+
+  {% elif round_overdue %}
+    <div class="card target">
+      <div class="label">Round {{ round.number }}</div>
+      <div class="name" style="color: var(--text)">Time's up</div>
+      <p class="muted">No new kills count. The round closes once open reports are settled.</p>
+    </div>
+
+  {% else %}
+    <div class="card target">
+      <div class="label">Your target</div>
+      <div class="name">{{ target|default:"—" }}</div>
+      {% if game.kill_quota %}
+        <div style="max-width: 18rem; margin: .6rem auto 0">
+          <div class="meter {% if needs_kill %}short{% endif %}"><i style="width: {% widthratio round_kills game.kill_quota 100 %}%; max-width:100%"></i></div>
+          <small>{{ round_kills }} / {{ game.kill_quota }} kill{{ game.kill_quota|pluralize }} this round
+            {% if pending_round_kills %}· {{ pending_round_kills }} pending{% endif %}</small>
+        </div>
+        {% if needs_kill %}
+          <p style="margin:.8rem 0 0"><small style="color: var(--warn)">Get {{ game.kill_quota }} confirmed kill{{ game.kill_quota|pluralize }} before the deadline or you're out at the end of the round.</small></p>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <form class="card" method="post" action="{% url 'player_report' game.pk %}">{% csrf_token %}
+      <div class="card-title">Report a kill</div>
       <label>Who did you get?
         <select name="victim" required>
           {% if target %}<option value="{{ target.pk }}" selected>{{ target }} (your target)</option>{% endif %}
           {% for o in others %}{% if o != target %}<option value="{{ o.pk }}">{{ o }}</option>{% endif %}{% endfor %}
         </select>
       </label>
-      <label>When ({{ game.timezone }})
-        <input type="datetime-local" name="occurred_at" value="{{ now_local }}" required>
-      </label>
-      <label>Where <input name="location" maxlength="200" placeholder="e.g. Huntsman 2nd floor"></label>
-      <button>Report kill</button>
-      <small>Report within {{ game.report_deadline_min }} minutes. Kills on someone other than your target go to the host for review.</small>
+      <div class="grid-2">
+        <label>Where <small>(optional)</small><input name="location" maxlength="200" placeholder="e.g. Huntsman, 2nd floor"></label>
+        <label>When <small>({{ game.timezone }})</small><input type="datetime-local" name="occurred_at" value="{{ now_local }}"></label>
+      </div>
+      <button class="block">Report kill</button>
+      <p style="margin:.6rem 0 0"><small>Report within {{ game.report_deadline_min }} minutes. A kill on anyone but your target goes to the host for review.</small></p>
     </form>
-  </article>
-{% elif player.status == "pending" %}
-  <p>A kill on you is pending. You can't report kills until it's resolved.</p>
-{% endif %}
+  {% endif %}
 
-{% if my_reports %}
-  <h3>Your reports</h3>
-  <table>
-    <thead><tr><th>Victim</th><th>When</th><th>Status</th></tr></thead>
-    <tbody>{% for r in my_reports %}
-      <tr><td>{{ r.victim }}</td><td>{{ r.occurred_at|date:"D g:i A" }}</td><td>{{ r.status }} {% for f in r.flags %}<span class="flag">{{ f }}</span>{% endfor %}</td></tr>
-    {% endfor %}</tbody>
-  </table>
-{% endif %}
+  {% if game.rules %}
+    <details class="card">
+      <summary>House rules</summary>
+      <div class="rules">{{ game.rules }}</div>
+    </details>
+  {% endif %}
+
+  {% if my_reports %}
+    <section class="card">
+      <div class="card-title">Your reports</div>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>Victim</th><th>Round</th><th>When</th><th>Status</th></tr></thead>
+        <tbody>{% for r in my_reports %}
+          <tr>
+            <td>{{ r.victim }}</td>
+            <td>{{ r.round.number|default:"" }}</td>
+            <td>{{ r.occurred_at|date:"D g:i A" }}</td>
+            <td><span class="badge {{ r.status }}">{{ r.status }}</span> {% include "game/_flags.html" with flags=r.flags %}</td>
+          </tr>
+        {% endfor %}</tbody>
+      </table>
+      </div>
+    </section>
+  {% endif %}
+
+</div>
 {% endtimezone %}
 {% endblock %}

@@ -1,0 +1,25 @@
+{# Needs: game, round, round_overdue, open_count. Render inside {% timezone game.timezone %}. #}
+{% if game.status == "setup" %}
+  <div class="round"><span class="badge">Setup</span><span>The game hasn't started yet.</span></div>
+{% elif game.status == "active" and round_overdue %}
+  <div class="round overdue">
+    <span class="badge pending">Round {{ round.number }}</span>
+    <span>Time's up. The round closes once {{ open_count }} open kill report{{ open_count|pluralize }} {{ open_count|pluralize:"is,are" }} settled.</span>
+  </div>
+{% elif game.status == "active" %}
+  <div class="round">
+    <span class="badge active">Round {{ round.number }}</span>
+    <span>Ends {{ round.ends_at|date:"D M j, g:i A" }}</span>
+    <span class="count" data-countdown="{{ round.ends_at|date:'c' }}"></span>
+  </div>
+{% elif game.status == "intermission" %}
+  <div class="round">
+    <span class="badge intermission">Break</span>
+    <span>Round {{ round.number }} is over. No kills count until the host starts round {{ round.number|add:1 }}.</span>
+  </div>
+{% elif game.status == "finished" %}
+  <div class="round">
+    <span class="badge winner">Game over</span>
+    <span>{% if game.winner %}<strong>{{ game.winner }}</strong> wins{% if round %} after {{ round.number }} round{{ round.number|pluralize }}{% endif %}.{% else %}No winner.{% endif %}</span>
+  </div>
+{% endif %}

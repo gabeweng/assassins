@@ -1,16 +1,23 @@
 {% extends "game/base.html" %}
+{% block title %}Your games · Assassins{% endblock %}
+{% block nav %}
+  <span class="muted">{{ user.username }}</span>
+  <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">Log out</button></form>
+{% endblock %}
 {% block content %}
-<nav>
-  <ul><li><strong>Assassins host</strong></li></ul>
-  <ul><li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="secondary outline">Log out</button></form></li></ul>
-</nav>
-<h1>Your games</h1>
-<ul>
-  {% for g in games %}<li><a href="{% url 'host_game' g.pk %}">{{ g.name }}</a> · {{ g.status }}</li>
-  {% empty %}<li>No games yet.</li>{% endfor %}
-</ul>
-<form method="post" role="group">{% csrf_token %}
-  <input name="name" placeholder="New game name" required>
-  <button>Create game</button>
-</form>
+<div class="page-head"><h1>Your games</h1></div>
+<div class="stack">
+  <form class="card inline-form" method="post">{% csrf_token %}
+    <label>New game<input name="name" placeholder="e.g. Spring 2027 Assassins" required maxlength="200"></label>
+    <button>Create game</button>
+  </form>
+  {% for g in games %}
+    <a class="card spread" href="{% url 'host_game' g.pk %}" style="text-decoration:none">
+      <span><strong>{{ g.name }}</strong><br><small>{{ g.alive }} alive of {{ g.total }} · created {{ g.created_at|date:"M j, Y" }}</small></span>
+      <span class="badge {{ g.status }}">{% if g.status == "intermission" %}break{% else %}{{ g.status }}{% endif %}</span>
+    </a>
+  {% empty %}
+    <p class="empty">No games yet. Create one above, add players, then start it.</p>
+  {% endfor %}
+</div>
 {% endblock %}

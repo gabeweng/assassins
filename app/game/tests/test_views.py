@@ -33,22 +33,20 @@ def test_full_game_through_http(host_client):
 
     a = login(game, "A")  # case-insensitive
     page = a.get(f"/g/{game.pk}/me/").content.decode()
-    target_name = re.search(r"Your target: (\w)", page).group(1)
+    target_name = re.search(r'Your target</div>\s*<div class="name">(\w)', page).group(1)
     target = Player.objects.get(display_name=target_name)
 
-    a.post(
-        f"/g/{game.pk}/me/report",
-        {"victim": target.pk, "occurred_at": "2020-01-01T12:00", "location": "x"},
-    )
+    a.post(f"/g/{game.pk}/me/report", {"victim": target.pk, "location": "x"})  # time = now
     report = KillReport.objects.get()
-    assert report.killer.display_name == "a" and "late" in report.flags
+    assert report.killer.display_name == "a" and report.flags == []
 
     victim = login(game, target_name)
     victim.post(f"/g/{game.pk}/me/kills/{report.pk}/confirm")
     target.refresh_from_db()
     assert target.status == Player.Status.DEAD
 
-    assert "1 dead" in Client().get(f"/g/{game.pk}/table").content.decode()
+    table = Client().get(f"/g/{game.pk}/table").content.decode()
+    assert re.search(r"<b>1</b><span>out</span>", table)
 
     host_client.post(f"/host/games/{game.pk}/reverse", {"report": report.pk})
     target.refresh_from_db()
@@ -117,3 +115,68 @@ def test_seed_and_tick(db):
     call_command("seed")
     assert Game.objects.get().status == Game.Status.ACTIVE
     call_command("tick")
+
+
+def test_rounds_through_http(host_client):
+    """Walk a game through every state, rendering the host, player and public pages each time."""
+    host_client.post("/host/", {"name": "G"})
+    game = Game.objects.get()
+    host_client.post(f"/host/games/{game.pk}/add_players", {"names": "a\nb\nc\nd"})
+    players = {name: login(game, name) for name in "abcd"}
+
+    def render_all():
+        assert host_client.get(f"/host/games/{game.pk}/").status_code == 200
+        assert host_client.get("/host/").status_code == 200
+        assert Client().get(f"/g/{game.pk}/").status_code == 200
+        for c in players.values():
+            assert c.get(f"/g/{game.pk}/me/").status_code == 200
+
+    render_all()  # setup
+    host_client.post(
+        f"/host/games/{game.pk}/settings", {"rules": "No kills in class.", "kill_quota": "1"}
+    )
+    host_client.post(f"/host/games/{game.pk}/start", {"ends_at": "2099-01-01T18:00"})
+    game.refresh_from_db()
+    assert game.status == "active" and game.current_round.number == 1
+    assert "No kills in class." in players["a"].get(f"/g/{game.pk}/me/").content.decode()
+    render_all()  # active
+
+    # Every alive player's target, from the ring.
+    from game import services as svc
+
+    a = Player.objects.get(display_name="a")
+    victim = svc.current_target(a)
+    players["a"].post(f"/g/{game.pk}/me/report", {"victim": victim.pk})
+    render_all()  # pending report
+    report = KillReport.objects.get()
+    host_client.post(f"/host/games/{game.pk}/confirm", {"report": report.pk})
+
+    host_client.post(f"/host/games/{game.pk}/extend_round", {"ends_at": "2099-02-01T18:00"})
+    game.refresh_from_db()
+    assert game.current_round.ends_at.month == 2
+
+    host_client.post(f"/host/games/{game.pk}/end_round")
+    game.refresh_from_db()
+    # a got a kill; the other two survivors didn't, so a wins outright.
+    assert game.status == "finished" and game.winner == a
+    render_all()  # finished
+
+    # Revive one purged player: back to a break, then a new round.
+    purged = Player.objects.filter(out_reason="purged").first()
+    host_client.post(f"/host/games/{game.pk}/revive", {"player": purged.pk})
+    game.refresh_from_db()
+    assert game.status == "intermission"
+    render_all()  # intermission
+    host_client.post(f"/host/games/{game.pk}/start_round", {"ends_at": "2099-03-01T18:00"})
+    game.refresh_from_db()
+    assert game.status == "active" and game.current_round.number == 2
+    render_all()
+
+
+def test_host_bad_input_shows_error(host_client):
+    host_client.post("/host/", {"name": "G"})
+    game = Game.objects.get()
+    r = host_client.post(f"/host/games/{game.pk}/settings", {"kill_quota": "99"}, follow=True)
+    assert b"between 0 and 10" in r.content
+    r = host_client.post(f"/host/games/{game.pk}/start", {"ends_at": "nope"}, follow=True)
+    assert b"date" in r.content

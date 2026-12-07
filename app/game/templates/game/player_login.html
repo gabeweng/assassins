@@ -1,11 +1,10 @@
 {% extends "game/base.html" %}
 {% block title %}Log in · {{ game.name }}{% endblock %}
+{% block nav %}<a href="{% url 'alive_list' game.pk %}">Standings</a>{% endblock %}
 {% block content %}
-<article style="max-width: 28rem; margin: 3rem auto;">
-  <hgroup>
-    <h1>{{ game.name }}</h1>
-    <p>Player login · <a href="{% url 'alive_list' game.pk %}">standings</a></p>
-  </hgroup>
+<div class="card narrow">
+  <h1>{{ game.name }}</h1>
+  <p class="muted">Log in to see your target.</p>
   <form method="post">{% csrf_token %}
     <label>Your name
       <input name="name" value="{{ name }}" autocomplete="username" required autofocus>
@@ -13,8 +12,8 @@
     <label>PIN <small>(leave blank if you haven't set one)</small>
       <input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
     </label>
-    <button>Log in</button>
+    <button class="block">Log in</button>
   </form>
-  <small>Use the name your host entered. Forgot your PIN? Ask the host to reset it.</small>
-</article>
+  <p style="margin:.9rem 0 0"><small>Use the name your host entered. Forgot your PIN? Ask the host to reset it.</small></p>
+</div>
 {% endblock %}

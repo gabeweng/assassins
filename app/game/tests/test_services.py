@@ -117,8 +117,10 @@ def test_not_target_flagged_and_victims_hunter_inherits(game):
 
 
 def test_late_flag(game):
-    ps = make_ring(game, ["a", "b", "c"])
-    r = svc.report_kill(ps["a"], ps["b"], timezone.now() - timedelta(minutes=11))
+    with freeze_time("2026-12-01 12:00:00"):
+        ps = make_ring(game, ["a", "b", "c"])
+    with freeze_time("2026-12-01 12:20:00"):
+        r = svc.report_kill(ps["a"], ps["b"], timezone.now() - timedelta(minutes=11))
     assert "late" in r.flags
 
 
@@ -143,8 +145,8 @@ def test_conflicting_claims(game):
 
 
 def test_auto_confirm_after_timeout(game):
-    ps = make_ring(game, ["a", "b", "c"])
     with freeze_time("2026-12-01 12:00:00"):
+        ps = make_ring(game, ["a", "b", "c"])
         r = svc.report_kill(ps["a"], ps["b"], timezone.now())
     with freeze_time("2026-12-01 12:29:00"):
         assert svc.auto_confirm_expired() == 0
@@ -156,8 +158,8 @@ def test_auto_confirm_after_timeout(game):
 
 
 def test_disputed_not_auto_confirmed(game):
-    ps = make_ring(game, ["a", "b", "c"])
     with freeze_time("2026-12-01 12:00:00"):
+        ps = make_ring(game, ["a", "b", "c"])
         r = svc.report_kill(ps["a"], ps["b"], timezone.now())
         svc.dispute_kill(r, "player:b")
     with freeze_time("2026-12-01 14:00:00"):

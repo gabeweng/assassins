@@ -8,6 +8,9 @@ from django.core.management.base import BaseCommand
 from game import services as svc
 
 NAMES = ["Ava", "Ben", "Chloe", "Dev", "Ella", "Finn", "Grace", "Hugo"]
+RULES = """A kill is a tap on the shoulder with a spoon. Say "got you".
+Safe zones: classrooms during class, dining halls, your own room.
+Get at least one kill each round or you're out when the round ends."""
 
 
 class Command(BaseCommand):
@@ -27,7 +30,13 @@ class Command(BaseCommand):
         if created:
             host.set_password(password)
             host.save()
-        game = svc.create_game(host, "Demo game", confirm_timeout_min=5)
+        game = svc.create_game(
+            host,
+            "Demo game",
+            confirm_timeout_min=5,
+            round_length_hours=2,
+            rules=RULES,
+        )
         self.stdout.write(f"Host login: {base_url}/login/  ({username})")
         self.stdout.write(f"Public alive list: {base_url}/g/{game.pk}/")
         self.stdout.write(f"Player login: {base_url}/g/{game.pk}/login  (name, no PIN yet)")

@@ -16,7 +16,7 @@ LOCK_KEY = 1912_0001
 
 
 class Command(BaseCommand):
-    help = "Run periodic game maintenance (auto-confirm expired kill reports)."
+    help = "Run periodic game jobs: auto-confirm stale kill reports, end overdue rounds."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -38,14 +38,14 @@ class Command(BaseCommand):
                 log.info("tick_skipped", extra={"event": "tick_skipped", "reason": "locked"})
                 return
             try:
-                confirmed = svc.auto_confirm_expired()
+                done = svc.run_due_jobs()
             finally:
                 c.execute("SELECT pg_advisory_unlock(%s)", [LOCK_KEY])
         log.info(
             "tick_done",
             extra={
                 "event": "tick_done",
-                "auto_confirmed": confirmed,
+                **done,
                 "duration_ms": round((time.monotonic() - start) * 1000),
             },
         )

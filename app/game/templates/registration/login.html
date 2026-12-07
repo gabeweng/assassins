@@ -1,11 +1,16 @@
 {% extends "game/base.html" %}
+{% block title %}Host login · Assassins{% endblock %}
 {% block content %}
-<article style="max-width: 28rem; margin: 4rem auto;">
+<div class="card narrow">
   <h1>Host login</h1>
+  <p class="muted">Run games, review kills, and manage rounds.</p>
   <form method="post">{% csrf_token %}
-    {{ form.as_p }}
-    <button>Log in</button>
+    {% if form.errors %}<div class="callout danger" style="margin-bottom:1rem">That username and password didn't match.</div>{% endif %}
+    <label>Username<input name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="block">Log in</button>
   </form>
-  <small>Players: use the link your host sent you.</small>
-</article>
+  <p style="margin:.9rem 0 0"><small>Playing? Use the link your host sent you.</small></p>
+</div>
 {% endblock %}
