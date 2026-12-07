@@ -1,0 +1,49 @@
+name: Deploy
+
+# Continuous deployment: every push to main that passes CI is deployed to AWS.
+# `terraform apply` is the whole deploy (infra/image.tf builds and pushes the image; ECS
+# rolls out the new digest; migrations run when the web container starts), so CI runs the
+# same command a person would run locally.
+#
+# Credentials: repo secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (the class account
+# can't create a GitHub OIDC provider, so keyless auth isn't an option).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # manual "deploy now" button in the Actions tab
+
+# One deploy at a time; a newer push waits rather than racing the Terraform state lock.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: ${{ steps.apply.outputs.url }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: us-east-1
+      TF_VAR_aws_profile: "" # use the env credentials, not the local cis1912 profile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # workflow_run checks out the default branch by default; deploy the exact commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false # so `terraform output -raw` prints only the value
+      - run: terraform -chdir=infra init -input=false
+      - id: apply
+        run: |
+          terraform -chdir=infra apply -auto-approve -input=false
+          echo "url=$(terraform -chdir=infra output -raw url)" >> "$GITHUB_OUTPUT"

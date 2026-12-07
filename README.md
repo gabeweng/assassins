@@ -36,6 +36,8 @@ terraform -chdir=infra init && terraform -chdir=infra apply                     
 
 `terraform apply` is the whole deploy. It builds the image (Docker must be running), pushes it to ECR, and rolls out ECS when the code changed. Migrations run when the web container starts. Run the same `apply` again to ship new code.
 
+Pushing to `main` does this automatically: CI (`.github/workflows/ci.yml`) runs lint, tests and a Docker build, and if it passes, `.github/workflows/deploy.yml` runs `terraform apply`. It needs repo secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
 ## Tear down
 
 `terraform destroy` can't delete IAM roles in the class account, so delete them from the CLI afterwards:
@@ -56,4 +58,5 @@ done
 ```
 app/        Django project (game logic in app/game/services.py)
 infra/      Terraform for AWS (infra/bootstrap creates the state bucket)
+.github/    CI and deploy workflows
 ```
