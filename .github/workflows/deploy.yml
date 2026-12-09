@@ -24,7 +24,13 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     environment:
       name: prod
@@ -32,8 +38,17 @@ jobs:
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }} # optional for temporary class credentials
       AWS_REGION: us-east-1
       TF_VAR_aws_profile: "" # use the env credentials, not the local cis1912 profile
+      TF_VAR_chat_enabled: ${{ vars.CHAT_ENABLED || 'false' }}
+      TF_VAR_slack_app_id: ${{ vars.SLACK_APP_ID }}
+      TF_VAR_slack_team_id: ${{ vars.SLACK_TEAM_ID }}
+      TF_VAR_slack_listener_env_file_arn: ${{ vars.SLACK_LISTENER_ENV_FILE_ARN }}
+      TF_VAR_slack_notify_env_file_arn: ${{ vars.SLACK_NOTIFY_ENV_FILE_ARN }}
+      TF_VAR_chat_config_revision: ${{ vars.CHAT_CONFIG_REVISION || 'initial' }}
+      TF_VAR_public_base_url: ${{ vars.PUBLIC_BASE_URL }}
+      TF_VAR_release_id: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,3 +62,62 @@ jobs:
         run: |
           terraform -chdir=infra apply -auto-approve -input=false
           echo "url=$(terraform -chdir=infra output -raw url)" >> "$GITHUB_OUTPUT"
+      - name: Verify the requested Slack release is running
+        if: vars.CHAT_ENABLED == 'true'
+        run: |
+          terraform -chdir=infra output -json ecs_task_definitions > "$RUNNER_TEMP/assassins-task-definitions.json"
+          export ASSASSINS_CLUSTER="$(terraform -chdir=infra output -raw ecs_cluster_name)"
+          export ASSASSINS_IMAGE="$(terraform -chdir=infra output -raw image)"
+          export ASSASSINS_URL="$(terraform -chdir=infra output -raw url)"
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import subprocess
+          import urllib.request
+
+          expected = json.loads(
+              (pathlib.Path(os.environ["RUNNER_TEMP"]) / "assassins-task-definitions.json").read_text()
+          )
+          cluster = os.environ["ASSASSINS_CLUSTER"]
+          image_digest = os.environ["ASSASSINS_IMAGE"].split("@", 1)[1]
+
+          def aws(*args):
+              return json.loads(subprocess.check_output(["aws", *args, "--output", "json"], text=True))
+
+          subprocess.run(
+              ["aws", "ecs", "wait", "services-stable", "--cluster", cluster, "--services", *expected],
+              check=True,
+          )
+          response = aws("ecs", "describe-services", "--cluster", cluster, "--services", *expected)
+          if response.get("failures"):
+              raise SystemExit("ECS service lookup failed")
+          services = {service["serviceName"]: service for service in response["services"]}
+          for name, task_definition in expected.items():
+              service = services[name]
+              if service["taskDefinition"] != task_definition or service["runningCount"] != 1:
+                  raise SystemExit(f"{name}: requested task revision did not become active")
+              task_arns = aws(
+                  "ecs", "list-tasks", "--cluster", cluster, "--service-name", name,
+                  "--desired-status", "RUNNING",
+              )["taskArns"]
+              if not task_arns:
+                  raise SystemExit(f"{name}: no running task")
+              tasks = aws("ecs", "describe-tasks", "--cluster", cluster, "--tasks", *task_arns)["tasks"]
+              for task in tasks:
+                  if task["taskDefinitionArn"] != task_definition:
+                      raise SystemExit(f"{name}: an old revision is still running")
+                  if any(container.get("imageDigest") != image_digest for container in task["containers"]):
+                      raise SystemExit(f"{name}: running image differs from the requested image")
+                  if name in ("slack_listener", "notify") and task.get("healthStatus") != "HEALTHY":
+                      raise SystemExit(f"{name}: worker heartbeat health check did not pass")
+          with urllib.request.urlopen(os.environ["ASSASSINS_URL"] + "/healthz", timeout=10) as response:
+              if response.status != 200 or json.load(response).get("ok") is not True:
+                  raise SystemExit("Public application health check failed")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("### Verified release\n\n")
+              summary.write(f"- Release: `{os.environ['TF_VAR_release_id']}`\n")
+              summary.write(f"- Image: `{image_digest}`\n")
+              summary.write("- Services: " + ", ".join(expected) + "\n")
+              summary.write("- Web/database health: passed\n")
+          PY

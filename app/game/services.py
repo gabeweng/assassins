@@ -136,6 +136,7 @@ def _reopen(game: Game, now: datetime | None = None) -> None:
     """
     if game.status != G.FINISHED:
         return
+    previous_winner = game.winner_id
     now = now or timezone.now()
     rnd = game.current_round
     closed = rnd and game.events.filter(type="ROUND_ENDED", payload__round=rnd.number).exists()
@@ -147,6 +148,7 @@ def _reopen(game: Game, now: datetime | None = None) -> None:
         game.status = G.INTERMISSION
     game.winner = None
     game.save(update_fields=["status", "winner"])
+    _emit(game, "GAME_REOPENED", "system", previous_winner=previous_winner, status=game.status)
 
 
 def _kill_victim(game: Game, report: KillReport, now: datetime) -> None:
@@ -516,6 +518,14 @@ def report_kill(
             if "conflict" not in other.flags:
                 other.flags = [*other.flags, "conflict"]
                 other.save(update_fields=["flags"])
+                _emit(
+                    game,
+                    "KILL_FLAGS_CHANGED",
+                    "system",
+                    report=other.pk,
+                    victim=victim.pk,
+                    flags=other.flags,
+                )
         return report
 
     report.victim_hunter = _remove_from_ring(game, victim, ev)
@@ -577,6 +587,52 @@ def dispute_kill(report: KillReport, actor: str) -> None:
     report.status = K.DISPUTED
     report.save(update_fields=["status"])
     _emit(game, "KILL_DISPUTED", actor, report=report.id)
+
+
+@transaction.atomic
+def respond_as_player(player: Player, report_id: int, action: str) -> KillReport:
+    """Authorize a Slack victim response without changing website adjudication.
+
+    The Slack caller authenticates and binds the player before this call. Recheck
+    their epoch, report and current victim state under the game lock because old
+    Slack cards can remain visible after the host edits the game. The website and
+    host keep their original confirm_kill/dispute_kill behavior.
+    """
+    epoch = player.session_epoch
+    game = _lock(player.game_id)
+    player.refresh_from_db()
+    if player.session_epoch != epoch or player.game_id != game.pk:
+        raise GameError("Your player session changed. Sign in or link your account again.")
+    if action not in ("confirm", "dispute"):
+        raise GameError("Invalid report response.")
+    report = (
+        game.kills.select_related("killer", "round").filter(pk=report_id, victim=player).first()
+    )
+    if report is None:
+        raise GameError("This report is not available to this player.")
+    if report.killer.game_id != game.pk or (report.round_id and report.round.game_id != game.pk):
+        raise GameError("This report needs host review before responding in Slack.")
+    if report.status != K.PENDING or report.flags:
+        raise GameError("This report is resolved or needs host review.")
+    actor = f"player:{player.pk}"
+    if action == "confirm":
+        # These guards belong to the optional Slack boundary. Applying them in
+        # _confirm would also restrict the original host, website and timer APIs.
+        competing = game.kills.filter(
+            victim=player, applied=True, status__in=[*OPEN, K.CONFIRMED]
+        ).exclude(pk=report.pk)
+        if competing.exists():
+            raise GameError("Resolve the existing applied claim before confirming this report.")
+        if report.applied:
+            if player.status != S.PENDING:
+                raise GameError("The victim is no longer pending under this report.")
+        elif player.status != S.ALIVE:
+            raise GameError("The victim must be alive before this claim can be applied.")
+        _confirm(game, report, actor, timezone.now())
+    else:
+        dispute_kill(report, actor)
+        report.refresh_from_db()
+    return report
 
 
 @transaction.atomic

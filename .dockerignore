@@ -2,7 +2,12 @@
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache
+**/.env
+**/.env.*
+**/*.pyc
 app/staticfiles
 infra
 .git
 .github
+docs
+output

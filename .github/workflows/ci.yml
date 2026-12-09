@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   pull_request:
   push:
@@ -23,14 +26,24 @@ jobs:
         working-directory: app
     env:
       DATABASE_URL: postgres://assassins:assassins@localhost:5432/assassins
+      CHAT_ENABLED: "0"
+      CHAT_TRANSPORT: fake
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run pytest -q
+      - name: Run the original game suite with chat enabled (no Slack credentials)
+        env:
+          CHAT_ENABLED: "1"
+          CHAT_TRANSPORT: fake
+          SLACK_TEAM_ID: TLOCAL
+        run: uv run pytest -q game/tests/test_services.py game/tests/test_rounds.py game/tests/test_views.py
 
   terraform:
     runs-on: ubuntu-latest
@@ -45,4 +58,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t assassins:ci .
+      - run: docker compose config --quiet
+      - run: docker build --target runtime -t assassins:ci .
+      - run: docker build --target test -t assassins:test-ci .
+      - name: Smoke test the original web-only stack
+        env:
+          CHAT_ENABLED: "0"
+          CHAT_TRANSPORT: fake
+        run: |
+          docker tag assassins:ci assassins:local
+          docker compose up -d --no-build --wait --wait-timeout 180 db web tick
+          curl --fail --silent --show-error http://localhost:8000/healthz
+          docker compose exec -T web python manage.py seed
+          docker compose exec -T web python manage.py migrate --check
+          docker compose exec -T tick python manage.py wait_for_schema --timeout 10
+          test "$(docker compose ps --status running --services | sort | tr '\n' ' ')" = "db tick web "
+      - name: Clean up smoke-test containers
+        if: always()
+        run: docker compose down

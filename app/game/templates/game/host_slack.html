@@ -1,0 +1,71 @@
+{% extends "game/base.html" %}
+{% block title %}Slack · {{ game.name }}{% endblock %}
+{% block body_class %}wide{% endblock %}
+{% block nav %}<a href="{% url 'host_game' game.pk %}">Back to game</a>{% endblock %}
+{% block content %}
+<h1>Slack · {{ game.name }}</h1>
+<p>Workspace {{ team_id|default:"not configured" }} · transport {{ transport }} · game #{{ game.pk }}</p>
+{% if error %}<p role="alert" class="flag">{{ error }}</p>{% endif %}
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if not chat_enabled %}
+<section class="card"><p>Slack is disabled in this deployment. Follow the Slack MVP run guide to enable it.</p></section>
+{% else %}
+{% if code %}
+<section class="card">
+  <h2>One-use linking code</h2>
+  <p>This code is shown only in this response. Give it privately to the selected player.</p>
+  <input readonly value="/assassins link {{ game.pk }} {{ code }}" onclick="this.select()" aria-label="Slack linking command">
+  <p>Have the player set their game PIN before linking. Changing or resetting a PIN invalidates the Slack link.</p>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Game integration</h2>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="action" value="configure">
+    <label><input type="checkbox" name="enabled" {% if integration.enabled %}checked{% endif %}> Enable Slack for this game</label>
+    <label>Round announcement channel ID
+      <input name="public_channel_id" value="{{ integration.public_channel_id|default:'' }}" placeholder="C0123456789" maxlength="64">
+    </label>
+    <label>Host review channel ID
+      <input name="host_channel_id" value="{{ integration.host_channel_id|default:'' }}" placeholder="C0123456789" maxlength="64">
+    </label>
+    <p>Invite the bot to both channels first. Use a private channel for host review. Empty channel fields disable those channel messages; player DMs still work.</p>
+    <button>Save settings</button>
+  </form>
+  {% if integration.blocked_reason %}<p role="alert">Delivery paused: {{ integration.blocked_reason }}. Correct the bot configuration, restart the affected worker, then save these settings to resume.</p>{% endif %}
+</section>
+{% if integration.enabled %}
+<section class="card">
+  <h2>Link a player</h2>
+  <p>Confirm the intended player's identity before sharing a code. Slack display names are not used to identify game players.</p>
+  <form method="post" class="inline-form">{% csrf_token %}
+    <input type="hidden" name="action" value="issue_code">
+    <label>Player<select name="player">{% for player in players %}<option value="{{ player.pk }}">{{ player.display_name }}</option>{% endfor %}</select></label>
+    <button>Generate private code</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Linked identities</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Player</th><th>Slack user ID</th><th>State</th><th>Notifications</th><th></th></tr></thead>
+    <tbody>{% for link in links %}<tr>
+      <td>{{ link.player.display_name }}</td><td>{{ link.user_id }}</td>
+      <td>{% if not link.active %}Revoked{% elif link.epoch != link.player.session_epoch %}PIN changed; relink required{% else %}Active{% endif %}</td>
+      <td>{{ link.notifications|yesno:"On,Off" }}</td>
+      <td>{% if link.active %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="link" value="{{ link.pk }}"><button class="sm ghost">Revoke</button></form>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="5">No linked players yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="card">
+  <h2>Notification delivery</h2>
+  <p>{% for total in totals %}{{ total.status }}: {{ total.count }} {% endfor %}</p>
+  <p>Private message bodies and credentials are not shown here. Failed private delivery never falls back to a public channel.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Error category</th></tr></thead>
+    <tbody>{% for item in deliveries %}<tr><td>{{ item.pk }}</td><td>{{ item.kind }}</td><td>{{ item.status }}</td><td>{{ item.attempts }}</td><td>{{ item.last_error }}</td></tr>
+    {% empty %}<tr><td colspan="5">No notifications queued.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

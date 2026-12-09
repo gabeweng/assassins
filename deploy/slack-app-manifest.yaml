@@ -1,0 +1,25 @@
+display_information:
+  name: Assassins
+  description: Private mission briefings and game notifications.
+  background_color: "#172A3A"
+features:
+  bot_user:
+    display_name: Assassins
+    always_online: false
+  slash_commands:
+    - command: /assassins
+      description: Link your player, see your briefing, or manage notifications.
+      usage_hint: "help | link GAME CODE | me [GAME] | status [GAME]"
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - commands
+      - chat:write
+      - im:write
+settings:
+  socket_mode_enabled: true
+  interactivity:
+    is_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false

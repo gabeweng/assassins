@@ -87,4 +87,56 @@ resource "aws_security_group" "db" {
     protocol        = "tcp"
     security_groups = [aws_security_group.app.id]
   }
+  dynamic "ingress" {
+    for_each = var.chat_enabled ? [1] : []
+    content {
+      from_port       = 5432
+      to_port         = 5432
+      protocol        = "tcp"
+      security_groups = [aws_security_group.workers[0].id]
+    }
+  }
+}
+
+# Workers have no inbound listener and no ALB access path. Public subnets supply
+# outbound connectivity for Socket Mode/Slack without introducing a NAT gateway.
+resource "aws_security_group" "workers" {
+  count  = var.chat_enabled ? 1 : 0
+  name   = "${var.name}-workers"
+  vpc_id = aws_vpc.main.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "worker_https" {
+  count             = var.chat_enabled ? 1 : 0
+  security_group_id = aws_security_group.workers[0].id
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+  cidr_ipv4         = "0.0.0.0/0"
+}
+
+resource "aws_vpc_security_group_egress_rule" "worker_database" {
+  count                        = var.chat_enabled ? 1 : 0
+  security_group_id            = aws_security_group.workers[0].id
+  referenced_security_group_id = aws_security_group.db.id
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+}
+
+# Keep the previously supplied MVP's worker resource identities when enabling count.
+# These declarations do nothing in a deployment made from the original web-only repo.
+moved {
+  from = aws_security_group.workers
+  to   = aws_security_group.workers[0]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.worker_https
+  to   = aws_vpc_security_group_egress_rule.worker_https[0]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.worker_database
+  to   = aws_vpc_security_group_egress_rule.worker_database[0]
 }

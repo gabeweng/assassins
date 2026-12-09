@@ -1,14 +1,35 @@
-# Local stack: same image as prod, Postgres instead of RDS, tick as a loop.
+# Default: web, tick, Postgres. --profile slack also starts Socket Mode and delivery.
+# --profile fake starts only the fake delivery worker. --profile test builds dev tools.
+# Use --env-file .env.slack for real credentials; values are injected by role below.
+x-common-env: &common-env
+  DATABASE_URL: postgres://assassins:assassins@db:5432/assassins
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-key}
+  DJANGO_DEBUG: "1"
+  CHAT_ENABLED: ${CHAT_ENABLED:-0}
+  CHAT_TRANSPORT: ${CHAT_TRANSPORT:-fake}
+  SLACK_APP_ID: ${SLACK_APP_ID:-}
+  SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+  RELEASE_ID: ${RELEASE_ID:-local}
+
 x-app: &app
-  build: .
+  build:
+    context: .
+    target: runtime
   image: assassins:local
-  environment:
-    DATABASE_URL: postgres://assassins:assassins@db:5432/assassins
-    DJANGO_SECRET_KEY: dev-insecure-key
-    DJANGO_DEBUG: "1"
+  environment: *common-env
   depends_on:
     db:
       condition: service_healthy
+
+# These lifecycle/security settings apply only to the optional bot processes.
+x-chat-worker: &chat-worker
+  <<: *app
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   db:
@@ -17,16 +38,16 @@ services:
       POSTGRES_USER: assassins
       POSTGRES_PASSWORD: assassins
       POSTGRES_DB: assassins
-    ports: ["5432:5432"] # so `make test` can reach it from the host
+    ports: ["5432:5432"] # original host/LAN mapping for local PostgreSQL tools
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "assassins"]
       interval: 2s
       retries: 20
 
-  web: # runs migrations, then gunicorn (the image's default command)
+  web:
     <<: *app
-    ports: ["8000:8000"]
+    ports: ["${WEB_BIND_HOST:-0.0.0.0}:8000:8000"] # original LAN reachability by default
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 3s
@@ -36,7 +57,59 @@ services:
     <<: *app
     command: ["python", "manage.py", "tick", "--loop", "60"]
     depends_on:
-      web: # healthy = migrations done
+      web:
+        condition: service_healthy
+
+  slack_listener:
+    <<: *chat-worker
+    profiles: [slack]
+    command: ["python", "manage.py", "slack_listener"]
+    environment:
+      <<: *common-env
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "chat_health", "--role", "slack", "--max-age", "90"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+
+  notify:
+    <<: *chat-worker
+    profiles: [slack, fake]
+    command: ["python", "manage.py", "notify", "--loop", "1"]
+    environment:
+      <<: *common-env
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "chat_health", "--role", "notify", "--max-age", "90"]
+      interval: 30s
+      timeout: 10s
+      start_period: 120s
+      retries: 3
+
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    image: assassins:test
+    init: true
+    environment:
+      DATABASE_URL: postgres://assassins:assassins@db:5432/assassins
+      DJANGO_SECRET_KEY: test-only-key
+      CHAT_ENABLED: "0"
+      CHAT_TRANSPORT: fake
+      PUBLIC_BASE_URL: http://localhost:8000
+    depends_on:
+      db:
         condition: service_healthy
 
 volumes:

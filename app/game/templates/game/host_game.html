@@ -5,6 +5,7 @@
 {% block nav %}
   <a href="{% url 'host_home' %}">All games</a>
   <a href="{{ public_url }}">Standings</a>
+  {% if chat_enabled %}<a href="{% url 'host_slack' game.pk %}">Slack</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% timezone game.timezone %}

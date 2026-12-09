@@ -55,7 +55,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "assassins.wsgi.application"
 
 if os.environ.get("DB_HOST"):
-    # On AWS: RDS manages the password in Secrets Manager; ECS injects the parts.
+    # On AWS: ECS injects the DB values (the class deployment uses a private S3 env file).
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -103,3 +103,13 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
 }
+
+# Socket Mode requires no inbound Slack callback route. Web/tick do not need Slack tokens.
+CHAT_ENABLED = os.environ.get("CHAT_ENABLED", "0") == "1"
+CHAT_TRANSPORT = os.environ.get("CHAT_TRANSPORT", "fake")
+SLACK_TEAM_ID = os.environ.get("SLACK_TEAM_ID", "")
+SLACK_APP_ID = os.environ.get("SLACK_APP_ID", "")
+SLACK_APP_TOKEN = os.environ.get("SLACK_APP_TOKEN", "")
+SLACK_BOT_TOKEN = os.environ.get("SLACK_BOT_TOKEN", "")
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+RELEASE_ID = os.environ.get("RELEASE_ID", "local")

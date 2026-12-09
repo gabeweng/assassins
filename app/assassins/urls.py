@@ -4,6 +4,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from game import views
+from game.chat import web as chat_web
 
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="host_home")),
@@ -29,5 +30,6 @@ urlpatterns = [
     # Host.
     path("host/", views.host_home, name="host_home"),
     path("host/games/<int:game_id>/", views.host_game, name="host_game"),
+    path("host/games/<int:game_id>/slack/", chat_web.host_slack, name="host_slack"),
     path("host/games/<int:game_id>/<str:action>", views.host_action, name="host_action"),
 ]

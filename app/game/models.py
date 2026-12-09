@@ -161,3 +161,15 @@ class KillReport(models.Model):
 
     class Meta:
         ordering = ["-reported_at"]
+
+
+# Register chat models with this existing Django app; no second domain model.
+from .chat_models import (  # noqa: E402,F401
+    ChatDelivery,
+    ChatIntegration,
+    ChatLink,
+    ChatLinkCode,
+    ChatReceipt,
+    ChatThrottle,
+    WorkerHeartbeat,
+)

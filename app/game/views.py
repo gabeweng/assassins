@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import connection
@@ -313,6 +314,7 @@ def host_game(request, game_id):
                 "killer", "victim", "round"
             )[:50],
             "events": game.events.order_by("-seq")[:40],
+            "chat_enabled": settings.CHAT_ENABLED,
             "public_url": request.build_absolute_uri(f"/g/{game.pk}/"),
             "login_url": request.build_absolute_uri(f"/g/{game.pk}/login"),
             "suggested_end_local": suggested_end.astimezone(tz).strftime("%Y-%m-%dT%H:%M"),

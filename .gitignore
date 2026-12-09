@@ -10,3 +10,6 @@ staticfiles/
 *.tfvars
 !example.tfvars
 .env
+.env.*
+!.env.slack.example
+*.slack.env

@@ -6,6 +6,7 @@ Idempotent, and guarded by a Postgres advisory lock so overlapping runs skip.
 import logging
 import time
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import connection
 
@@ -39,6 +40,21 @@ class Command(BaseCommand):
                 return
             try:
                 done = svc.run_due_jobs()
+                if settings.CHAT_ENABLED:
+                    # Reminder scheduling is optional. Never turn a chat-specific
+                    # error into a failure of the existing game timer.
+                    try:
+                        from game.chat.projection import schedule_reminders
+
+                        done["chat_reminders_considered"] = schedule_reminders()
+                    except Exception as exc:
+                        log.error(
+                            "chat_reminder_failed",
+                            extra={
+                                "event": "chat_reminder_failed",
+                                "error_type": type(exc).__name__,
+                            },
+                        )
             finally:
                 c.execute("SELECT pg_advisory_unlock(%s)", [LOCK_KEY])
         log.info(
